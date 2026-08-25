@@ -1,0 +1,15 @@
+name = "vgi-earthquakes"
+main = "src/bin/cf.ts"
+compatibility_date = "2025-06-01"
+
+# VGI_SIGNING_KEY is a Wrangler secret (`make cf-secret`). It seals the
+# continuation tokens that carry a scan's cursor between requests; a stable
+# value is required because Workers isolates share no memory, so a resumed
+# historical scan would otherwise fail when it lands on a different isolate.
+
+# Exposes the deployment id as env.CF_VERSION_METADATA. Folded into every
+# result-cache validator so a deploy turns them over — a client can never have
+# rows confirmed as fresh by a build that didn't produce them. See
+# src/result-cache.ts for why this replaces vgi-volcanos' random per-process salt.
+[version_metadata]
+binding = "CF_VERSION_METADATA"

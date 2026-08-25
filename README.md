@@ -1,0 +1,132 @@
+# vgi-earthquakes
+
+Query USGS earthquake data directly from DuckDB — the live 30-day feed and the
+full historical catalog, as two ordinary SQL tables.
+
+A [VGI](https://query.farm) worker in TypeScript, deployable to Cloudflare
+Workers, a container, or as a local subprocess.
+
+Live at **https://vgi-earthquakes.rusty-bb6.workers.dev** — attach to it directly:
+
+```sql
+ATTACH 'earthquakes' AS eq
+  (TYPE vgi, LOCATION 'https://vgi-earthquakes.rusty-bb6.workers.dev');
+
+-- the strongest events of the last 30 days
+SELECT time, mag, place
+FROM eq.main.recent
+WHERE mag >= 5
+ORDER BY mag DESC;
+
+-- every M7+ since 2020, searched server-side at USGS
+SELECT time, mag, place
+FROM eq.main.historical
+WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01'
+ORDER BY time;
+```
+
+## Tables
+
+Both expose the **same 30 columns**, so a query written against one runs against
+the other by changing the name — handy for stitching a live window onto a long
+baseline with `UNION ALL`.
+
+| | `recent` | `historical` |
+|---|---|---|
+| Source | USGS `all_month` summary feed | fdsnws-event (ComCat) |
+| Coverage | rolling 30 days, all magnitudes | the full catalog, back over a century |
+| Filtering | in-worker, after fetching | **pushed to USGS** |
+
+Columns cover event identity and timing (`event_id`, `time`, `updated`),
+magnitude (`mag`, `magtype`), location (`place`, `depth`, `latitude`,
+`longitude`, and a GeoArrow `geom` point), impact (`alert`, `cdi`, `mmi`,
+`felt`, `sig`, `tsunami`), and provenance and solution quality (`net`, `code`,
+`ids`, `sources`, `types`, `nst`, `gap`, `dmin`, `rms`).
+
+### Filter pushdown
+
+For `historical`, these become FDSN query parameters, so only matching events
+cross the network:
+
+| Column | Pushed as |
+|---|---|
+| `time` | `starttime` / `endtime` |
+| `mag` | `minmagnitude` / `maxmagnitude` |
+| `depth` | `mindepth` / `maxdepth` |
+| `latitude`, `longitude` | bounding box |
+| `sig`, `cdi`, `mmi`, `felt` | `minsig`/`maxsig`, `mincdi`/…, `minfelt` |
+| `event_id` = | `eventid` (resolves to a single request) |
+| `magtype`, `type`, `alert`, `status` = | `magnitudetype`, `eventtype`, `alertlevel`, `reviewstatus` |
+
+Everything else — `place`, `nst`, `gap`, the list columns — is applied in the
+worker after fetching.
+
+**Always give `historical` a time range.** `WHERE time >= …` is by far the most
+important filter, because cost tracks the time range the scan walks — *not* how
+many rows you keep. A `LIMIT` does not help: DuckDB drains the scan rather than
+stopping early, so on the same range `LIMIT 5` and an unlimited scan take the
+same time. Unfiltered, the scan starts at 1900 and takes minutes.
+
+## Running it
+
+```bash
+make install
+
+make worker    # stdio, for a local DuckDB ATTACH
+make serve     # Bun HTTP server on :8000
+make cf-deploy # Cloudflare Workers
+```
+
+```sql
+-- as a subprocess, no server needed
+ATTACH 'earthquakes' AS eq
+  (TYPE vgi, LOCATION 'bun run /path/to/vgi-earthquakes/src/bin/worker.ts');
+```
+
+Before the first Cloudflare deploy, set the token key once:
+
+```bash
+make cf-secret   # random 32-byte hex -> wrangler secret put VGI_SIGNING_KEY
+```
+
+It seals the continuation tokens that carry a scan's cursor between requests. A
+stable value is required — Workers isolates share no memory, so a resumed scan
+would otherwise fail when it lands elsewhere.
+
+## How large scans work
+
+`historical` is a streaming, resumable scan rather than one big fetch. It walks
+forward in adaptive time windows, emitting a batch per window and keeping only a
+timestamp cursor between turns. When a response is truncated it resumes at the
+last row's second and suppresses the overlap by event id.
+
+The practical effects: memory stays flat no matter how many rows match, and
+because each resumption is a fresh Worker invocation, a long scan isn't capped by
+any single invocation's subrequest or CPU budget. What it does *not* buy is a
+cheap `LIMIT` — see the note above.
+
+## Caching
+
+Upstream responses are cached at the Cloudflare edge (or in-process elsewhere),
+honoring USGS's 60-second `max-age`. On top of that, both tables advertise VGI
+result-cache metadata, so DuckDB can reuse a result without calling the worker
+at all, and revalidate with a conditional request that gets a 0-row
+`not_modified` answer when nothing has changed.
+
+## Testing
+
+```bash
+make test-unit   # pure logic — fast, no network or DuckDB needed
+make test        # the above plus sqllogictest against the stdio worker
+make test-http   # ... against a local HTTP server
+make test-cf     # ... against the deployment
+```
+
+The SQL suite hits the live USGS API and needs network access; `TEST_RUNNER`
+must point at a DuckDB `unittest` build with the `vgi` extension linked in.
+
+## Data
+
+Earthquake data courtesy of the [U.S. Geological
+Survey](https://earthquake.usgs.gov) (public domain). This worker is MIT
+licensed.

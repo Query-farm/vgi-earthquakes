@@ -1,0 +1,123 @@
+# name: test/sql/recent.test
+# description: The live 30-day feed — multi-turn chunking, column types, filters
+# group: [vgi_earthquakes]
+
+require vgi
+
+# Needed by the HTTP transport lane (the vgi extension refuses an http://
+# LOCATION without it). Harmless on the stdio lane.
+require httpfs
+
+# Registers ${VGI_EARTHQUAKES_WORKER} for substitution below. Without it the
+# placeholder is left literal and only works by accident on the stdio lane,
+# where the extension hands the location to `sh`, which expands it itself.
+require-env VGI_EARTHQUAKES_WORKER
+
+# DuckDB's sqllogictest skips any test whose error message contains "HTTP",
+# which would silently turn a broken HTTP transport into a green run. Clearing
+# the list makes those failures visible.
+set ignore_error_messages
+
+statement ok
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION '${VGI_EARTHQUAKES_WORKER}');
+
+# The feed holds ~11k events and the producer emits 2000 rows per turn, so a
+# full scan crosses several turns. Every row must arrive exactly once: a
+# chunking bug shows up here as a short count or as duplicates.
+query I
+SELECT count(*) = count(DISTINCT event_id) FROM eq.main.recent;
+----
+true
+
+query I
+SELECT count(*) > 1000 FROM eq.main.recent;
+----
+true
+
+# Non-nullable columns really are non-null across the whole feed.
+query I
+SELECT count(*) FROM eq.main.recent WHERE event_id IS NULL OR time IS NULL;
+----
+0
+
+# Physical sanity: coordinates in range, depth plausible, magnitudes bounded.
+query I
+SELECT count(*) FROM eq.main.recent
+WHERE latitude NOT BETWEEN -90 AND 90
+   OR longitude NOT BETWEEN -180 AND 180
+   OR (mag IS NOT NULL AND mag NOT BETWEEN -2 AND 10)
+   OR (depth IS NOT NULL AND depth NOT BETWEEN -15 AND 800);
+----
+0
+
+# Timestamps decode to the right unit. The feed is always within the last 30
+# days, so anything outside this window means the epoch-milliseconds → Arrow
+# microseconds conversion is off by a factor of 1000 in one direction or the
+# other (which lands rows in 1970 or in the year 57000). Written as literal
+# comparisons because TIMESTAMPTZ *arithmetic* needs ICU, which this runner
+# doesn't carry.
+query I
+SELECT count(*) FROM eq.main.recent
+WHERE time < TIMESTAMPTZ '2020-01-01' OR time > TIMESTAMPTZ '2100-01-01';
+----
+0
+
+# Column types are what the advertised schema claims.
+query TT
+SELECT column_name, data_type FROM duckdb_columns()
+WHERE database_name='eq' AND table_name='recent'
+  AND column_name IN ('event_id','time','mag','depth','tsunami','ids','geom','felt')
+ORDER BY column_name;
+----
+depth	DOUBLE
+event_id	VARCHAR
+felt	INTEGER
+geom	GEOMETRY
+ids	VARCHAR[]
+mag	DOUBLE
+time	TIMESTAMP WITH TIME ZONE
+tsunami	BOOLEAN
+
+# The list columns are split from USGS's comma-delimited strings, so they must
+# be real lists with no empty members left over from the leading/trailing comma.
+query I
+SELECT count(*) FROM eq.main.recent
+WHERE ids IS NOT NULL AND (len(ids) = 0 OR list_contains(ids, ''));
+----
+0
+
+# Every event knows its own id.
+query I
+SELECT count(*) FROM eq.main.recent
+WHERE ids IS NOT NULL AND NOT list_contains(ids, event_id);
+----
+0
+
+# `geom` is present wherever coordinates are. Its *contents* (WKB layout and
+# lon/lat ordinate order) are asserted byte-for-byte in test/unit/parse.test.ts
+# instead: the GeoArrow metadata makes DuckDB report the column as GEOMETRY (see
+# the type assertion above), but the ST_ functions need the spatial extension,
+# which this runner doesn't load.
+query I
+SELECT count(*) FROM eq.main.recent
+WHERE geom IS NULL AND latitude IS NOT NULL AND longitude IS NOT NULL;
+----
+0
+
+# Filter pushdown is applied in-worker; results must still satisfy the predicate.
+query I
+SELECT count(*) FROM eq.main.recent WHERE mag >= 4 AND mag < 4;
+----
+0
+
+query I
+SELECT bool_and(mag >= 4) FROM eq.main.recent WHERE mag >= 4;
+----
+true
+
+# An expression filter the worker advertises support for.
+query I
+SELECT bool_and(list_contains(types, 'origin')) FROM eq.main.recent
+WHERE list_contains(types, 'origin');
+----
+true

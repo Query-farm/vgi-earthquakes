@@ -1,0 +1,74 @@
+# name: test/sql/catalog.test
+# description: Catalog shape, discovery metadata and column documentation
+# group: [vgi_earthquakes]
+
+require vgi
+
+# Needed by the HTTP transport lane (the vgi extension refuses an http://
+# LOCATION without it). Harmless on the stdio lane.
+require httpfs
+
+# Registers ${VGI_EARTHQUAKES_WORKER} for substitution below. Without it the
+# placeholder is left literal and only works by accident on the stdio lane,
+# where the extension hands the location to `sh`, which expands it itself.
+require-env VGI_EARTHQUAKES_WORKER
+
+# DuckDB's sqllogictest skips any test whose error message contains "HTTP",
+# which would silently turn a broken HTTP transport into a green run. Clearing
+# the list makes those failures visible.
+set ignore_error_messages
+
+statement ok
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION '${VGI_EARTHQUAKES_WORKER}');
+
+# Two tables, both in `main`.
+query TT
+SELECT schema_name, table_name FROM duckdb_tables()
+WHERE database_name = 'eq' ORDER BY table_name;
+----
+main	historical
+main	recent
+
+# The catalog advertises where its data comes from.
+query I
+SELECT count(*) FROM duckdb_databases() WHERE database_name = 'eq';
+----
+1
+
+# Both relations expose the same 30-column schema.
+query II
+SELECT table_name, count(*) FROM duckdb_columns()
+WHERE database_name = 'eq' GROUP BY table_name ORDER BY table_name;
+----
+historical	30
+recent	30
+
+query I
+SELECT count(*) = 0 FROM (
+  SELECT column_name FROM duckdb_columns() WHERE database_name='eq' AND table_name='recent'
+  EXCEPT
+  SELECT column_name FROM duckdb_columns() WHERE database_name='eq' AND table_name='historical'
+);
+----
+true
+
+# Column comments survive as Arrow field metadata on the bind schema, which is
+# the only channel left once a table is purely function-backed.
+query I
+SELECT count(*) FROM duckdb_columns()
+WHERE database_name='eq' AND table_name='recent' AND (comment IS NULL OR comment = '');
+----
+0
+
+query I
+SELECT comment LIKE '%unique within ComCat%' FROM duckdb_columns()
+WHERE database_name='eq' AND table_name='recent' AND column_name='event_id';
+----
+true
+
+# Table comments are advertised.
+query I
+SELECT count(*) FROM duckdb_tables()
+WHERE database_name='eq' AND (comment IS NULL OR comment = '');
+----
+0

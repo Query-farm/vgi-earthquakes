@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.wrangler/
+duckdb_unittest_tempdir/
+*.log
+.DS_Store
+.dev.vars

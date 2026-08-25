@@ -1,0 +1,28 @@
+{
+  "name": "vgi-earthquakes",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "bunx tsc -p tsconfig.json --noEmit",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit",
+    "worker": "bun run src/bin/worker.ts",
+    "serve": "bun run src/bin/serve.ts",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "vgi": "npm:@query-farm/vgi@^0.29.0",
+    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.22.0",
+    "@query-farm/apache-arrow": "^21.1.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.125.0"
+  },
+  "trustedDependencies": [
+    "vgi"
+  ]
+}

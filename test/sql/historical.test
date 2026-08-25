@@ -1,0 +1,175 @@
+# name: test/sql/historical.test
+# description: The FDSN-backed catalog — filter pushdown, cursor paging, dedup
+# group: [vgi_earthquakes]
+
+require vgi
+
+# Needed by the HTTP transport lane (the vgi extension refuses an http://
+# LOCATION without it). Harmless on the stdio lane.
+require httpfs
+
+# Registers ${VGI_EARTHQUAKES_WORKER} for substitution below. Without it the
+# placeholder is left literal and only works by accident on the stdio lane,
+# where the extension hands the location to `sh`, which expands it itself.
+require-env VGI_EARTHQUAKES_WORKER
+
+# DuckDB's sqllogictest skips any test whose error message contains "HTTP",
+# which would silently turn a broken HTTP transport into a green run. Clearing
+# the list makes those failures visible.
+set ignore_error_messages
+
+statement ok
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION '${VGI_EARTHQUAKES_WORKER}');
+
+# --- filter pushdown ------------------------------------------------------
+# A closed window with a magnitude floor. Both bounds become FDSN parameters,
+# so USGS returns only these rows; the assertions confirm the translation
+# didn't widen or narrow the result incorrectly.
+
+query I
+SELECT bool_and(mag >= 7) FROM eq.main.historical
+WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01' AND time < TIMESTAMPTZ '2024-01-01';
+----
+true
+
+query I
+SELECT count(*) BETWEEN 40 AND 120 FROM eq.main.historical
+WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01' AND time < TIMESTAMPTZ '2024-01-01';
+----
+true
+
+# The window bounds are honored exactly. fdsnws-event truncates its time bounds
+# to whole seconds, so the worker rounds them outward and lets the residual
+# in-worker pass trim the overshoot — if that pass were missing, rows outside
+# the requested range would leak through here.
+query I
+SELECT count(*) FROM eq.main.historical
+WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01' AND time < TIMESTAMPTZ '2024-01-01'
+  AND (time < TIMESTAMPTZ '2020-01-01' OR time >= TIMESTAMPTZ '2024-01-01');
+----
+0
+
+# A strict inequality must not admit the boundary value, even though it is
+# pushed upstream as an inclusive bound.
+query I
+SELECT count(*) FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2023-01-01' AND time < TIMESTAMPTZ '2023-02-01' AND mag > 6.5 AND mag <= 6.5;
+----
+0
+
+# --- single-event lookup --------------------------------------------------
+# event_id collapses the scan to one upstream request, and fdsnws-event answers
+# it with a bare Feature rather than a FeatureCollection.
+
+query TT
+SELECT event_id, magtype FROM eq.main.historical WHERE event_id = 'us7000m3q7';
+----
+us7000m3q7	mb
+
+# An id that doesn't exist is an empty result, not an error (USGS answers 404).
+query I
+SELECT count(*) FROM eq.main.historical WHERE event_id = 'nosucheventid123';
+----
+0
+
+# --- multi-window paging --------------------------------------------------
+# ~4,400 events across two months, comfortably more than one window but under
+# the per-request page limit, so this walks several whole windows in sequence.
+
+query I
+SELECT count(*) = count(DISTINCT event_id) FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2024-01-01' AND time < TIMESTAMPTZ '2024-03-01' AND mag >= 2.5;
+----
+true
+
+query I
+SELECT count(*) BETWEEN 4000 AND 5000 FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2024-01-01' AND time < TIMESTAMPTZ '2024-03-01' AND mag >= 2.5;
+----
+true
+
+# --- cursor truncation and boundary dedup ---------------------------------
+# The Ridgecrest aftershock sequence: ~11,900 events in one 7-day window, well
+# past the worker's 5,000-row page limit, so the very first request comes back
+# truncated and the scan must resume mid-window. It resumes at the last row's
+# *second* — fdsnws-event only compares whole seconds and treats starttime as
+# inclusive — so every event sharing that second is re-delivered and has to be
+# suppressed by id. A swarm this dense is exactly where same-second collisions
+# happen, which is why this sequence and not a quiet interval.
+#
+# A dedup failure shows up as duplicate ids; a cursor failure as a short count.
+
+query I
+SELECT count(*) = count(DISTINCT event_id) FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2019-07-04' AND time < TIMESTAMPTZ '2019-07-11' AND mag >= 1.0
+  AND latitude BETWEEN 35 AND 36.5 AND longitude BETWEEN -118 AND -117;
+----
+true
+
+query I
+SELECT count(*) BETWEEN 11000 AND 13000 FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2019-07-04' AND time < TIMESTAMPTZ '2019-07-11' AND mag >= 1.0
+  AND latitude BETWEEN 35 AND 36.5 AND longitude BETWEEN -118 AND -117;
+----
+true
+
+# The M7.1 mainshock is in there.
+query I
+SELECT max(mag) >= 7.0 FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2019-07-04' AND time < TIMESTAMPTZ '2019-07-11' AND mag >= 1.0
+  AND latitude BETWEEN 35 AND 36.5 AND longitude BETWEEN -118 AND -117;
+----
+true
+
+# --- spatial + categorical pushdown ---------------------------------------
+
+query I
+SELECT bool_and(latitude BETWEEN 35 AND 40 AND longitude BETWEEN 140 AND 145)
+FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2011-03-11' AND time < TIMESTAMPTZ '2011-03-12'
+  AND latitude BETWEEN 35 AND 40 AND longitude BETWEEN 140 AND 145;
+----
+true
+
+# The Tohoku mainshock is in that box and that day.
+query I
+SELECT max(mag) >= 9.0 FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2011-03-11' AND time < TIMESTAMPTZ '2011-03-12'
+  AND latitude BETWEEN 35 AND 40 AND longitude BETWEEN 140 AND 145;
+----
+true
+
+query I
+SELECT bool_and(type = 'earthquake') FROM eq.main.historical
+WHERE time >= TIMESTAMPTZ '2024-01-01' AND time < TIMESTAMPTZ '2024-01-08'
+  AND mag >= 4 AND type = 'earthquake';
+----
+true
+
+# --- LIMIT ------------------------------------------------------------------
+# LIMIT is correct but NOT an optimization: DuckDB drains the scan rather than
+# stopping once satisfied, so this costs the same as scanning the whole range
+# (measured: 0.67s with LIMIT 5 vs 0.59s without, on an identical range). What
+# keeps it quick here is the closed time range, not the LIMIT.
+
+query I
+SELECT count(*) FROM (
+  SELECT event_id FROM eq.main.historical
+  WHERE time >= TIMESTAMPTZ '2015-01-01' AND time < TIMESTAMPTZ '2015-02-01'
+    AND mag >= 5 LIMIT 10
+);
+----
+10
+
+# --- schema parity with recent --------------------------------------------
+# Both tables share one schema, so a UNION ALL across them must bind.
+
+query I
+SELECT count(*) > 0 FROM (
+  SELECT event_id FROM eq.main.recent WHERE mag >= 6
+  UNION ALL
+  SELECT event_id FROM eq.main.historical
+  WHERE mag >= 7 AND time >= TIMESTAMPTZ '2023-01-01' AND time < TIMESTAMPTZ '2023-06-01'
+);
+----
+true
