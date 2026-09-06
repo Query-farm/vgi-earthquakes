@@ -13,8 +13,9 @@
     "cf:deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@query-farm/vgi-rpc": "^0.23.0",
     "vgi": "npm:@query-farm/vgi@^0.29.0",
-    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.22.0",
+    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.23.0",
     "@query-farm/apache-arrow": "^21.1.1"
   },
   "devDependencies": {

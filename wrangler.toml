@@ -1,6 +1,7 @@
 name = "vgi-earthquakes"
 main = "src/bin/cf.ts"
 compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
 
 # VGI_SIGNING_KEY is a Wrangler secret (`make cf-secret`). It seals the
 # continuation tokens that carry a scan's cursor between requests; a stable
