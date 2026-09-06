@@ -1,0 +1,43 @@
+# Private graders for vgi-lint simulate / semantic-simulate. The worker publishes
+# only task names and prompts; these queries and tool requirements stay local.
+tasks:
+  - name: recent_significant
+    reference_sql: >-
+      SELECT time, mag, place
+      FROM earthquakes.main.recent
+      ORDER BY mag DESC
+      LIMIT 5
+
+  - name: historical_major_2020_2023
+    reference_sql: >-
+      SELECT time, mag, place
+      FROM earthquakes.main.historical
+      WHERE mag >= 7
+        AND time >= TIMESTAMPTZ '2020-01-01T00:00:00Z'
+        AND time < TIMESTAMPTZ '2024-01-01T00:00:00Z'
+      ORDER BY time
+
+  - name: annual_m6_counts
+    reference_sql: >-
+      SELECT date_trunc('year', time AT TIME ZONE 'UTC') AS yr,
+             count(*) AS events
+      FROM earthquakes.main.historical
+      WHERE mag >= 6
+        AND time >= TIMESTAMPTZ '2000-01-01T00:00:00Z'
+        AND time < TIMESTAMPTZ '2026-01-01T00:00:00Z'
+      GROUP BY 1
+      ORDER BY 1
+    required_tools: [query_semantic_model]
+
+  - name: deep_focus
+    reference_sql: >-
+      SELECT time, mag, depth, place
+      FROM earthquakes.main.recent
+      WHERE depth > 300
+      ORDER BY depth DESC
+
+  - name: event_by_id
+    reference_sql: >-
+      SELECT event_id, time, mag, magtype, depth, place
+      FROM earthquakes.main.historical
+      WHERE event_id = 'us7000m3q7'

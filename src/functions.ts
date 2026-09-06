@@ -141,7 +141,7 @@ interface RecentState {
   offset: bigint;
 }
 
-const RECENT_DOC_LLM =
+export const RECENT_DOC_LLM =
   "Every earthquake USGS has recorded in the past 30 days, at all magnitudes — a live rolling " +
   "window refreshed about once a minute, roughly 11,000 events at any given time. This is the " +
   "right table for 'what has happened recently' questions. It is a fixed feed rather than a " +
@@ -150,7 +150,7 @@ const RECENT_DOC_LLM =
   "which pushes filters to the USGS query API instead. Note that most events are small — filter " +
   "with `WHERE mag >= 4` or similar unless you genuinely want the whole feed.";
 
-const RECENT_DOC_MD = [
+export const RECENT_DOC_MD = [
   "## recent",
   "",
   "Every earthquake recorded worldwide in the **past 30 days**, at all magnitudes, from the USGS",
@@ -162,8 +162,27 @@ const RECENT_DOC_MD = [
   "efficiently, use `historical`, whose filters are pushed upstream.",
   "",
   "The overwhelming majority of events are below M2.5, so an unqualified scan is mostly noise —",
-  "filter on `mag` unless you want the complete feed. See the example queries for runnable SQL.",
+  "filter on `mag` unless you want the complete feed.",
 ].join("\n");
+
+export const RECENT_EXAMPLES = [
+  {
+    sql: "SELECT time, mag, place FROM earthquakes.main.recent WHERE mag >= 5 ORDER BY mag DESC",
+    description: "Significant earthquakes in the last 30 days, strongest first.",
+  },
+  {
+    sql: "SELECT event_id, time, mag, depth FROM earthquakes.main.recent WHERE mag >= 4 AND depth > 300 ORDER BY time DESC",
+    description: "Recent deep-focus earthquakes, which occur in subducting slabs.",
+  },
+  {
+    sql: "SELECT date_trunc('day', time) AS day, count(*) AS events, max(mag) AS strongest FROM earthquakes.main.recent GROUP BY 1 ORDER BY 1",
+    description: "Daily event count and strongest event over the 30-day window.",
+  },
+  {
+    sql: "SELECT time, mag, place FROM earthquakes.main.recent WHERE list_contains(types, 'shakemap') ORDER BY time DESC",
+    description: "Recent events that have a ShakeMap product, i.e. felt strongly enough to model.",
+  },
+];
 
 const recent = defineTableFunction<Record<string, never>, RecentState>({
   name: "recent",
@@ -182,6 +201,7 @@ const recent = defineTableFunction<Record<string, never>, RecentState>({
     "vgi.keywords": JSON.stringify([
       "earthquake", "seismicity", "recent", "live feed", "30 days", "magnitude", "usgs",
     ]),
+    "vgi.example_queries": JSON.stringify(RECENT_EXAMPLES),
     "vgi.result_columns_schema": resultColumnsSchema(EVENT_SCHEMA),
   },
   onBind: () => ({ outputSchema: EVENT_SCHEMA }),
@@ -230,24 +250,7 @@ const recent = defineTableFunction<Record<string, never>, RecentState>({
     state.offset = BigInt(offset + consumed);
     if (state.offset >= BigInt(features.length)) out.finish();
   },
-  examples: [
-    {
-      sql: "SELECT time, mag, place FROM earthquakes.main.recent WHERE mag >= 5 ORDER BY mag DESC",
-      description: "Significant earthquakes in the last 30 days, strongest first.",
-    },
-    {
-      sql: "SELECT event_id, time, mag, depth FROM earthquakes.main.recent WHERE mag >= 4 AND depth > 300 ORDER BY time DESC",
-      description: "Recent deep-focus earthquakes, which occur in subducting slabs.",
-    },
-    {
-      sql: "SELECT date_trunc('day', time) AS day, count(*) AS events, max(mag) AS strongest FROM earthquakes.main.recent GROUP BY 1 ORDER BY 1",
-      description: "Daily event count and strongest event over the 30-day window.",
-    },
-    {
-      sql: "SELECT time, mag, place FROM earthquakes.main.recent WHERE list_contains(types, 'shakemap') ORDER BY time DESC",
-      description: "Recent events that have a ShakeMap product, i.e. felt strongly enough to model.",
-    },
-  ],
+  examples: RECENT_EXAMPLES,
 });
 
 // ===========================================================================
@@ -275,18 +278,18 @@ interface HistoricalState {
   started: boolean;
 }
 
-const HISTORICAL_DOC_LLM =
+export const HISTORICAL_DOC_LLM =
   "The complete USGS ComCat earthquake catalog, reaching back over a century, queried live through " +
   "the FDSN event web service. Unlike `recent`, filters on time, magnitude, depth, latitude/longitude " +
   "and event_id are pushed upstream, so USGS does the searching and only matching events are " +
   "transferred — always constrain the query. Results stream back incrementally as the scan walks " +
   "forward in time. What determines cost is the TIME RANGE walked, not how many rows the query keeps: " +
   "a LIMIT does not make an unbounded query cheap, because the scan is drained rather than stopped. " +
-  "So always give a time range — `WHERE time >= ...` is the single most important filter. An " +
+  "So always give a closed time range with both lower and upper bounds. An " +
   "unconstrained scan is legal but walks the catalog from 1900 and takes minutes. Use `recent` " +
   "instead for the last 30 days, which is a single cheap fetch.";
 
-const HISTORICAL_DOC_MD = [
+export const HISTORICAL_DOC_MD = [
   "## historical",
   "",
   "The full **USGS ComCat catalog**, queried live through the",
@@ -304,9 +307,28 @@ const HISTORICAL_DOC_MD = [
   "",
   "The scan walks forward in time in adaptive windows, streaming a batch per window, so memory stays",
   "flat however many rows match. Cost tracks the **time range walked**, not the number of rows kept —",
-  "DuckDB drains the scan, so a `LIMIT` on an unbounded query does not make it cheap. Always supply",
-  "`WHERE time >= ...`; without it the scan starts at 1900 and takes minutes.",
+  "DuckDB drains the scan, so a `LIMIT` on an unbounded query does not make it cheap. Always supply a",
+  "closed interval such as `time >= ... AND time < ...`; without it the scan can take minutes.",
 ].join("\n");
+
+export const HISTORICAL_EXAMPLES = [
+  {
+    sql: "SELECT time, mag, place FROM earthquakes.main.historical WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01T00:00:00Z' AND time < TIMESTAMPTZ '2024-01-01T00:00:00Z' ORDER BY mag DESC",
+    description: "Major (M7+) earthquakes from 2020 through 2023 — filters are pushed to USGS.",
+  },
+  {
+    sql: "SELECT event_id, time, mag, depth, place FROM earthquakes.main.historical WHERE event_id = 'us7000m3q7'",
+    description: "Look up one event by id; resolves to a single upstream request.",
+  },
+  {
+    sql: "SELECT year(time) AS yr, count(*) AS events FROM earthquakes.main.historical WHERE mag >= 6 AND time >= TIMESTAMPTZ '2000-01-01T00:00:00Z' AND time < TIMESTAMPTZ '2026-01-01T00:00:00Z' GROUP BY 1 ORDER BY 1",
+    description: "Annual count of M6+ earthquakes from 2000 through 2025.",
+  },
+  {
+    sql: "SELECT time, mag, place FROM earthquakes.main.historical WHERE time >= '2011-03-11' AND time < '2011-03-12' AND latitude BETWEEN 35 AND 40 AND longitude BETWEEN 140 AND 145 ORDER BY time",
+    description: "The Tohoku sequence: a bounding box and a one-day window, both pushed upstream.",
+  },
+];
 
 /**
  * Cacheability for a historical window.
@@ -348,6 +370,7 @@ const historical = defineTableFunction<Record<string, never>, HistoricalState>({
     "vgi.keywords": JSON.stringify([
       "earthquake", "historical", "catalog", "comcat", "fdsn", "seismicity", "magnitude", "usgs",
     ]),
+    "vgi.example_queries": JSON.stringify(HISTORICAL_EXAMPLES),
     "vgi.result_columns_schema": resultColumnsSchema(EVENT_SCHEMA),
   },
   onBind: () => ({ outputSchema: EVENT_SCHEMA }),
@@ -476,24 +499,7 @@ const historical = defineTableFunction<Record<string, never>, HistoricalState>({
       state.started = true;
     }
   },
-  examples: [
-    {
-      sql: "SELECT time, mag, place FROM earthquakes.main.historical WHERE mag >= 7 AND time >= '2020-01-01' ORDER BY mag DESC",
-      description: "Major (M7+) earthquakes since 2020 — filters are pushed to USGS.",
-    },
-    {
-      sql: "SELECT event_id, time, mag, depth, place FROM earthquakes.main.historical WHERE event_id = 'us7000m3q7'",
-      description: "Look up one event by id; resolves to a single upstream request.",
-    },
-    {
-      sql: "SELECT year(time) AS yr, count(*) AS events FROM earthquakes.main.historical WHERE mag >= 6 AND time >= '2000-01-01' GROUP BY 1 ORDER BY 1",
-      description: "Annual count of M6+ earthquakes this century.",
-    },
-    {
-      sql: "SELECT time, mag, place FROM earthquakes.main.historical WHERE time >= '2011-03-11' AND time < '2011-03-12' AND latitude BETWEEN 35 AND 40 AND longitude BETWEEN 140 AND 145 ORDER BY time",
-      description: "The Tohoku sequence: a bounding box and a one-day window, both pushed upstream.",
-    },
-  ],
+  examples: HISTORICAL_EXAMPLES,
 });
 
 export const allFunctions: VgiFunction[] = [recent, historical];

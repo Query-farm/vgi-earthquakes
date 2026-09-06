@@ -8,6 +8,9 @@ require vgi
 # LOCATION without it). Harmless on the stdio lane.
 require httpfs
 
+# Semantic tags are JSON documents inspected below.
+require json
+
 # Registers ${VGI_EARTHQUAKES_WORKER} for substitution below. Without it the
 # placeholder is left literal and only works by accident on the stdio lane,
 # where the extension hands the location to `sh`, which expands it itself.
@@ -72,3 +75,31 @@ SELECT count(*) FROM duckdb_tables()
 WHERE database_name='eq' AND (comment IS NULL OR comment = '');
 ----
 0
+
+# Semantic identity and both event entities are discoverable from ordinary
+# DuckDB catalog metadata. Packed members are used for DuckDB 1.5 compatibility.
+query T
+SELECT json_extract_string(tags['vgi.semantic_catalog'], '$.catalog_id')
+FROM duckdb_databases() WHERE database_name = 'eq';
+----
+farm.query.earthquakes
+
+query TT
+SELECT table_name, json_extract_string(tags['vgi.semantic_entity'], '$.entity_id')
+FROM duckdb_tables()
+WHERE database_name = 'eq'
+ORDER BY table_name;
+----
+historical	historical
+recent	recent
+
+query III
+SELECT table_name,
+       json_array_length(tags['vgi.semantic_members']),
+       json_array_length(json_extract(tags['vgi.semantic_members'], '$[3].members'))
+FROM duckdb_tables()
+WHERE database_name = 'eq'
+ORDER BY table_name;
+----
+historical	12	27
+recent	12	27

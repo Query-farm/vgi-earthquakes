@@ -61,11 +61,73 @@ cross the network:
 Everything else — `place`, `nst`, `gap`, the list columns — is applied in the
 worker after fetching.
 
-**Always give `historical` a time range.** `WHERE time >= …` is by far the most
-important filter, because cost tracks the time range the scan walks — *not* how
-many rows you keep. A `LIMIT` does not help: DuckDB drains the scan rather than
-stopping early, so on the same range `LIMIT 5` and an unlimited scan take the
-same time. Unfiltered, the scan starts at 1900 and takes minutes.
+**Always give `historical` a closed time range.** Both `time >= …` and
+`time < …` matter, because cost tracks the time range the scan walks — *not*
+how many rows you keep. A `LIMIT` does not help: DuckDB drains the scan rather
+than stopping early, so on the same range `LIMIT 5` and an unlimited scan take
+the same time. Unfiltered, the scan starts at 1900 and takes minutes.
+
+## Semantic model
+
+The catalog publishes the semantic identity `farm.query.earthquakes` and models
+`recent` and `historical` as separate event entities. Both have grain
+`event_id`, default time dimension `time`, all 30 physical columns, and common
+measures including `event_count`, `maximum_magnitude`, `average_depth`,
+`maximum_depth`, and `total_felt_reports`.
+
+They are intentionally not connected by a semantic relationship. The recent
+feed overlaps the historical catalog and has the same columns, so joining the
+two would duplicate data rather than enrich it. Choose `recent` for the rolling
+30-day feed and `historical` for bounded catalog analysis.
+
+Physical units are included in result metadata: depths use `km`, coordinates
+and angular distances use `deg`, and travel-time residuals use `s`. Magnitude
+has no declared unit because rows can use different scales; select `magtype`
+when that distinction matters.
+
+The repeated physical dimensions are published through a
+`vgi.semantic_members` member template. This keeps the shared dimension
+contract in one place while expanding to the same concrete members before
+linting and compilation. Neither earthquake source takes function arguments,
+so parameter-backed dimensions do not apply here.
+
+For example, a semantic client can request yearly counts without depending on
+the catalog's attachment alias:
+
+```json
+{
+  "measures": [
+    {
+      "catalog_id": "farm.query.earthquakes",
+      "entity_id": "historical",
+      "member_id": "event_count",
+      "alias": "events"
+    }
+  ],
+  "dimensions": [
+    {
+      "catalog_id": "farm.query.earthquakes",
+      "entity_id": "historical",
+      "member_id": "time",
+      "granularity": "year",
+      "alias": "year"
+    }
+  ],
+  "filters": {
+    "and": [
+      {"member": "mag", "operator": "gte", "value": 6},
+      {"member": "time", "operator": "gte", "value": "2000-01-01T00:00:00Z"},
+      {"member": "time", "operator": "lt", "value": "2026-01-01T00:00:00Z"}
+    ]
+  },
+  "order": [{"member": "year", "direction": "asc"}],
+  "compile_only": true
+}
+```
+
+`vgi-agent-tests.yaml` holds private reference queries for the published agent
+tasks. Pass it explicitly with `vgi-lint lint --agent-tasks-file` or
+`vgi-lint semantic-simulate --agent-tasks-file`; it is never sent to the model.
 
 ## Running it
 

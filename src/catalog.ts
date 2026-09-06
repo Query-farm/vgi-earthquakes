@@ -14,7 +14,18 @@ import {
   ReadOnlyCatalogInterface,
 } from "vgi/worker-cf";
 
-import { allFunctions, historical, recent } from "./functions.js";
+import {
+  allFunctions,
+  historical,
+  HISTORICAL_DOC_LLM,
+  HISTORICAL_DOC_MD,
+  HISTORICAL_EXAMPLES,
+  recent,
+  RECENT_DOC_LLM,
+  RECENT_DOC_MD,
+  RECENT_EXAMPLES,
+} from "./functions.js";
+import { earthquakeSemanticTags, SEMANTIC_CATALOG_ID } from "./semantic.js";
 
 export const CATALOG_NAME = "earthquakes";
 export const DEFAULT_SCHEMA = "main";
@@ -31,7 +42,7 @@ const CATALOG_DOC_LLM =
   "depth, epicenter coordinates (plus a GeoArrow point), shaking intensity and felt reports, and the " +
   "provenance and quality metrics that tell you how well-constrained a solution is. Use `recent` for " +
   "the last 30 days and `historical` for anything older or for targeted catalog searches; always give " +
-  "`historical` a time range or magnitude floor.";
+  "`historical` a closed time range with both lower and upper bounds.";
 
 const CATALOG_DOC_MD = [
   "## USGS earthquakes for DuckDB",
@@ -48,8 +59,8 @@ const CATALOG_DOC_MD = [
   "",
   "`recent` is a fixed feed: filters apply after fetching, which is fine at its size but caps you at 30",
   "days. `historical` is a real query — `time`, `mag`, `depth`, `latitude`/`longitude` and `event_id`",
-  "become FDSN parameters, so USGS does the work. Always constrain `historical`; an unfiltered scan",
-  "walks the entire catalog.",
+  "become FDSN parameters, so USGS does the work. Give `historical` a closed lower/upper time range;",
+  "an unfiltered scan walks the entire catalog.",
   "",
   "### Conventions",
   "",
@@ -62,7 +73,7 @@ const SCHEMA_DOC_LLM =
   "The main schema holds both earthquake tables, `recent` (rolling 30-day feed) and `historical` (full " +
   "ComCat catalog via FDSN). They share an identical column set, so a query written against one runs " +
   "against the other by changing the table name — useful for stitching a recent window onto a long " +
-  "baseline with UNION ALL. Filter `historical` on time and magnitude so the search happens upstream.";
+  "baseline with UNION ALL. Give `historical` lower and upper time bounds so the search is bounded upstream.";
 
 const SCHEMA_CATEGORIES = [
   {
@@ -88,44 +99,38 @@ const SCHEMA_EXAMPLE_QUERIES = [
     sql: "SELECT time, mag, place FROM earthquakes.main.recent WHERE mag >= 5 ORDER BY mag DESC",
   },
   {
-    description: "Major earthquakes since 2020, searched server-side.",
-    sql: "SELECT time, mag, place FROM earthquakes.main.historical WHERE mag >= 7 AND time >= '2020-01-01' ORDER BY time",
+    description: "Major earthquakes from 2020 through 2023, searched server-side.",
+    sql: "SELECT time, mag, place FROM earthquakes.main.historical WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01T00:00:00Z' AND time < TIMESTAMPTZ '2024-01-01T00:00:00Z' ORDER BY time",
   },
 ];
 
-// Analyst tasks for `vgi-lint simulate`; between them the reference SQL touches
-// both tables, pushdown, and the shared column set.
+// Public analyst tasks for `vgi-lint simulate`. Private reference SQL and tool
+// requirements live in vgi-agent-tests.yaml and are never exposed to the agent.
 const AGENT_TEST_TASKS = [
   {
     name: "recent_significant",
-    prompt: "What are the five largest earthquakes in the past 30 days, and where were they?",
-    reference_sql:
-      "SELECT time, mag, place FROM earthquakes.main.recent ORDER BY mag DESC LIMIT 5",
+    prompt:
+      "Return the five largest earthquakes in the past 30 days as exactly time, mag, and place, ordered by magnitude descending.",
   },
   {
-    name: "historical_major_since_2020",
-    prompt: "List every magnitude 7 or greater earthquake since the start of 2020.",
-    reference_sql:
-      "SELECT time, mag, place FROM earthquakes.main.historical WHERE mag >= 7 AND time >= '2020-01-01' ORDER BY time",
+    name: "historical_major_2020_2023",
+    prompt:
+      "Return every magnitude 7 or greater earthquake from 2020 through 2023 as exactly time, mag, and place, ordered by time ascending.",
   },
   {
     name: "annual_m6_counts",
-    prompt: "How many magnitude 6+ earthquakes occurred each year this century?",
-    reference_sql:
-      "SELECT year(time) AS yr, count(*) AS events FROM earthquakes.main.historical " +
-      "WHERE mag >= 6 AND time >= '2000-01-01' GROUP BY 1 ORDER BY 1",
+    prompt:
+      "Using the semantic model, count magnitude 6+ earthquakes in each calendar year from 2000 through 2025. Return exactly yr and events, ordered by yr ascending.",
   },
   {
     name: "deep_focus",
-    prompt: "Find recent earthquakes deeper than 300 km.",
-    reference_sql:
-      "SELECT time, mag, depth, place FROM earthquakes.main.recent WHERE depth > 300 ORDER BY depth DESC",
+    prompt:
+      "Return recent earthquakes deeper than 300 km as exactly time, mag, depth, and place, ordered by depth descending.",
   },
   {
     name: "event_by_id",
-    prompt: "Give me the details of USGS event us7000m3q7.",
-    reference_sql:
-      "SELECT event_id, time, mag, magtype, depth, place FROM earthquakes.main.historical WHERE event_id = 'us7000m3q7'",
+    prompt:
+      "For USGS event us7000m3q7, return exactly event_id, time, mag, magtype, depth, and place.",
   },
 ];
 
@@ -140,10 +145,25 @@ export const earthquakesCatalog: CatalogDescriptor = {
     "vgi.doc_md": CATALOG_DOC_MD,
     "vgi.keywords": JSON.stringify(KEYWORDS),
     "vgi.agent_test_tasks": JSON.stringify(AGENT_TEST_TASKS),
+    "vgi.executable_examples": JSON.stringify([
+      {
+        name: "known_event_lookup",
+        description: HISTORICAL_EXAMPLES[1].description,
+        sql: HISTORICAL_EXAMPLES[1].sql,
+      },
+    ]),
     "vgi.author": "Query Farm (VGI worker); earthquake data by the U.S. Geological Survey",
     "vgi.copyright": "Earthquake data courtesy of the U.S. Geological Survey (public domain)",
     "vgi.license": "MIT",
+    "vgi.support_contact": "https://github.com/Query-farm/vgi-earthquakes/issues",
     "vgi.support_policy_url": "https://earthquake.usgs.gov/fdsnws/event/1/",
+    "vgi.semantic_catalog": JSON.stringify({
+      catalog_id: SEMANTIC_CATALOG_ID,
+      binding_key: "earthquakes",
+      title: "USGS Earthquakes",
+      description: "Recent and historical earthquake events published by the USGS.",
+      default_timezone: "UTC",
+    }),
   },
   schemas: [
     {
@@ -193,6 +213,16 @@ export const earthquakesCatalog: CatalogDescriptor = {
           tags: {
             "vgi.title": "Recent Earthquakes (30 days)",
             "vgi.category": "live",
+            "vgi.doc_llm": RECENT_DOC_LLM,
+            "vgi.doc_md": RECENT_DOC_MD,
+            "vgi.keywords": JSON.stringify(KEYWORDS),
+            "vgi.example_queries": JSON.stringify(RECENT_EXAMPLES),
+            domain: "seismology",
+            provider: "USGS",
+            ...earthquakeSemanticTags(
+              "recent",
+              "USGS events in the rolling 30-day summary feed, one row per event_id.",
+            ),
           },
         },
         {
@@ -203,6 +233,16 @@ export const earthquakesCatalog: CatalogDescriptor = {
           tags: {
             "vgi.title": "Historical Earthquake Catalog (ComCat)",
             "vgi.category": "catalog",
+            "vgi.doc_llm": HISTORICAL_DOC_LLM,
+            "vgi.doc_md": HISTORICAL_DOC_MD,
+            "vgi.keywords": JSON.stringify(KEYWORDS),
+            "vgi.example_queries": JSON.stringify(HISTORICAL_EXAMPLES),
+            domain: "seismology",
+            provider: "USGS",
+            ...earthquakeSemanticTags(
+              "historical",
+              "USGS ComCat events queried through FDSN, one row per event_id. Time filters bound scan cost.",
+            ),
           },
         },
       ],
