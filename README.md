@@ -73,12 +73,22 @@ The catalog publishes the semantic identity `farm.query.earthquakes` and models
 `recent` and `historical` as separate event entities. Both have grain
 `event_id`, default time dimension `time`, all 30 physical columns, and common
 measures including `event_count`, `maximum_magnitude`, `average_depth`,
-`maximum_depth`, and `total_felt_reports`.
+`maximum_depth`, and `total_felt_reports`. The reusable
+`magnitude_6_or_greater_event_count` measure owns its `mag >= 6` population
+filter, so callers cannot accidentally count a different population while
+asking for that metric; the compiler binds the threshold as a parameter.
 
 They are intentionally not connected by a semantic relationship. The recent
 feed overlaps the historical catalog and has the same columns, so joining the
 two would duplicate data rather than enrich it. Choose `recent` for the rolling
 30-day feed and `historical` for bounded catalog analysis.
+
+Their common identifiers, dimensions, and time dimensions declare matching
+`conformance_id` values. This lets a multi-fact request explicitly align, for
+example, the two `time` members with `branch_members`. Conformance says the
+members have the same meaning and type; it does not remove the overlap between
+the feeds or imply that their rows should be joined. Callers must still choose
+non-overlapping populations when comparing or deriving measures across them.
 
 Physical units are included in result metadata: depths use `km`, coordinates
 and angular distances use `deg`, and travel-time residuals use `s`. Magnitude

@@ -10,6 +10,10 @@ export const SEMANTIC_CATALOG_ID = "farm.query.earthquakes";
 
 type SemanticMember = Record<string, unknown>;
 
+function eventConformanceId(memberId: string): string {
+  return `${SEMANTIC_CATALOG_ID}.event.${memberId}`;
+}
+
 const COLUMN_UNITS: Record<string, string> = {
   depth: "km",
   latitude: "deg",
@@ -47,6 +51,7 @@ function eventMembers(): SemanticMember[] {
       concrete.push({
         member_id: name,
         kind: "identifier",
+        conformance_id: eventConformanceId(name),
         column: name,
         data_type: type,
         description,
@@ -57,6 +62,7 @@ function eventMembers(): SemanticMember[] {
       concrete.push({
         member_id: name,
         kind: "time_dimension",
+        conformance_id: eventConformanceId(name),
         column: name,
         data_type: type,
         timezone: "UTC",
@@ -76,6 +82,7 @@ function eventMembers(): SemanticMember[] {
     }
     dimensions.push({
       member_id: name,
+      conformance_id: eventConformanceId(name),
       column: name,
       data_type: type,
       ...(COLUMN_UNITS[name] ? { unit: COLUMN_UNITS[name] } : {}),
@@ -101,6 +108,16 @@ function eventMembers(): SemanticMember[] {
       additivity: "additive",
       unit: "1",
       description: "Number of earthquake event rows in the selected groups.",
+    },
+    {
+      member_id: "magnitude_6_or_greater_event_count",
+      kind: "measure",
+      aggregation: "count_rows",
+      filter: { member: "mag", operator: "gte", value: 6 },
+      additivity: "additive",
+      unit: "1",
+      description:
+        "Number of earthquake event rows with a reported magnitude of at least 6. Magnitude scales can differ; group or filter by magtype when strict scale comparability is required.",
     },
     {
       member_id: "maximum_magnitude",

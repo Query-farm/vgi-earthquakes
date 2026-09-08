@@ -46,7 +46,19 @@ describe("earthquake semantic metadata", () => {
     expect(entity.grain).toEqual(["event_id"]);
     expect(entity.default_time_dimension).toBe("time");
     expect(byId.get("time")?.kind).toBe("time_dimension");
+    expect(byId.get("time")?.conformance_id).toBe(
+      "farm.query.earthquakes.event.time",
+    );
+    expect(byId.get("event_id")?.conformance_id).toBe(
+      "farm.query.earthquakes.event.event_id",
+    );
     expect(byId.get("event_count")?.aggregation).toBe("count_rows");
+    expect(byId.get("magnitude_6_or_greater_event_count")).toMatchObject({
+      aggregation: "count_rows",
+      filter: { member: "mag", operator: "gte", value: 6 },
+      additivity: "additive",
+      unit: "1",
+    });
     expect(byId.get("depth")?.unit).toBe("km");
     expect(byId.get("rms")?.unit).toBe("s");
     expect(byId.get("mag")?.unit).toBeUndefined();
@@ -63,7 +75,11 @@ describe("earthquake semantic metadata", () => {
     expect(template.template).toEqual({ kind: "dimension" });
     expect(template.members.length).toBeGreaterThan(10);
     expect(template.members).toContainEqual(
-      expect.objectContaining({ member_id: "depth", unit: "km" }),
+      expect.objectContaining({
+        member_id: "depth",
+        conformance_id: "farm.query.earthquakes.event.depth",
+        unit: "km",
+      }),
     );
   });
 });
