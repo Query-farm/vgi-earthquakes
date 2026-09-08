@@ -101,5 +101,5 @@ FROM duckdb_tables()
 WHERE database_name = 'eq'
 ORDER BY table_name;
 ----
-historical	12	27
-recent	12	27
+historical	13	27
+recent	13	27
