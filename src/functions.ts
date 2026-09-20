@@ -191,7 +191,6 @@ const recent = defineTableFunction<Record<string, never>, RecentState>({
   projectionPushdown: true,
   filterPushdown: true,
   autoApplyFilters: true,
-  supportedExpressionFilters: ["list_contains", "starts_with", "contains"],
   categories: ["seismology", "live"],
   tags: {
     "vgi.title": "Recent Earthquakes (30 days)",
@@ -360,7 +359,6 @@ const historical = defineTableFunction<Record<string, never>, HistoricalState>({
   projectionPushdown: true,
   filterPushdown: true,
   autoApplyFilters: true,
-  supportedExpressionFilters: ["list_contains", "starts_with", "contains"],
   categories: ["seismology", "catalog"],
   tags: {
     "vgi.title": "Historical Earthquake Catalog (ComCat)",

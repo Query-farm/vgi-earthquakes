@@ -13,11 +13,14 @@ import type { PushdownFilters } from "vgi";
 
 /** Build the minimal shape `translateFilters` reads off PushdownFilters. */
 function pf(...filters: any[]): PushdownFilters {
-  return { filters, version: "1" } as unknown as PushdownFilters;
+  return { filters, version: "2" } as unknown as PushdownFilters;
 }
 
 const constant = (columnName: string, op: string, value: any) => ({
-  type: "constant", columnName, columnIndex: 0, op, value,
+  node: "comparison",
+  op,
+  left: { node: "column_ref", columnName, columnIndex: 0 },
+  right: { node: "literal", value, valueRef: 0, field: {} },
 });
 
 /** A timestamp filter value, in the Arrow canonical unit (microseconds). */
@@ -52,7 +55,7 @@ describe("translateFilters", () => {
 
   test("descends into AND but not into OR", () => {
     const and = {
-      type: "and", columnName: "mag", columnIndex: 0,
+      node: "and",
       children: [constant("mag", "ge", 5), constant("mag", "le", 6)],
     };
     const t = translateFilters(pf(and));
@@ -62,7 +65,7 @@ describe("translateFilters", () => {
     // An OR only constrains the column if every branch does. Rather than
     // reason about that, it is left entirely to the residual pass.
     const or = {
-      type: "or", columnName: "mag", columnIndex: 0,
+      node: "or",
       children: [constant("mag", "ge", 5), constant("place", "eq", "Alaska")],
     };
     expect(translateFilters(pf(or)).params).toEqual({});

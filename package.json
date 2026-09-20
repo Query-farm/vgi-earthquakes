@@ -13,15 +13,15 @@
     "cf:deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@query-farm/vgi-rpc": "^0.23.0",
-    "vgi": "npm:@query-farm/vgi@^0.29.0",
-    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.23.0",
-    "@query-farm/apache-arrow": "^21.1.1"
+    "@query-farm/apache-arrow": "^21.1.1",
+    "@query-farm/vgi-rpc": "^0.25.2",
+    "vgi": "npm:@query-farm/vgi@^0.33.0",
+    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.25.2"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "^6.0.3",
-    "wrangler": "^4.125.0"
+    "@types/bun": "^1.4.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.135.0"
   },
   "trustedDependencies": [
     "vgi"

@@ -29,9 +29,37 @@ const OP_GE = "ge";
 const OP_LT = "lt";
 const OP_LE = "le";
 
-/** The comparison operator of a constant filter, as its wire string. */
-function opOf(f: Filter & { op?: unknown }): string {
-  return String(f.op);
+interface SimpleComparison {
+  columnName: string;
+  op: string;
+  value: unknown;
+}
+
+/** Reverse an operator when the literal appears on the left of a comparison. */
+function reversedOp(op: string): string {
+  switch (op) {
+    case OP_GT: return OP_LT;
+    case OP_GE: return OP_LE;
+    case OP_LT: return OP_GT;
+    case OP_LE: return OP_GE;
+    default: return op;
+  }
+}
+
+/** Reduce a v2 comparison expression to column/operator/literal form. */
+function simpleComparison(f: Filter): SimpleComparison | null {
+  if (f.node !== "comparison") return null;
+  if (f.left.node === "column_ref" && f.right.node === "literal") {
+    return { columnName: f.left.columnName, op: String(f.op), value: f.right.value };
+  }
+  if (f.left.node === "literal" && f.right.node === "column_ref") {
+    return {
+      columnName: f.right.columnName,
+      op: reversedOp(String(f.op)),
+      value: f.left.value,
+    };
+  }
+  return null;
 }
 
 /** An inclusive numeric range distilled from the pushed-down filters. */
@@ -51,7 +79,7 @@ interface Range {
 function leaves(filters: Filter[]): Filter[] {
   const out: Filter[] = [];
   for (const f of filters) {
-    if (f.type === "and") out.push(...leaves(f.children));
+    if (f.node === "and") out.push(...leaves(f.children));
     else out.push(f);
   }
   return out;
@@ -68,11 +96,11 @@ function toNumber(value: unknown): number | null {
 function rangeFor(all: Filter[], column: string): Range {
   const range: Range = {};
   for (const f of all) {
-    if (f.columnName !== column) continue;
-    if (f.type !== "constant") continue;
-    const v = toNumber(f.value);
+    const comparison = simpleComparison(f);
+    if (!comparison || comparison.columnName !== column) continue;
+    const v = toNumber(comparison.value);
     if (v === null) continue;
-    switch (opOf(f)) {
+    switch (comparison.op) {
       // `>` and `>=` both become an inclusive lower bound. For `>` that admits
       // the boundary value itself, which the residual pass then drops.
       case OP_GT:
@@ -97,9 +125,10 @@ function rangeFor(all: Filter[], column: string): Range {
 /** The single value a column is pinned to by `=`, if any. */
 function equalityFor(all: Filter[], column: string): string | null {
   for (const f of all) {
-    if (f.columnName !== column) continue;
-    if (f.type === "constant" && opOf(f) === OP_EQ && typeof f.value === "string") {
-      return f.value;
+    const comparison = simpleComparison(f);
+    if (!comparison || comparison.columnName !== column) continue;
+    if (comparison.op === OP_EQ && typeof comparison.value === "string") {
+      return comparison.value;
     }
   }
   return null;
@@ -140,10 +169,11 @@ function microsToMs(value: unknown): number | null {
 function timeRangeMs(all: Filter[]): Range {
   const range: Range = {};
   for (const f of all) {
-    if (f.columnName !== "time" || f.type !== "constant") continue;
-    const ms = microsToMs(f.value);
+    const comparison = simpleComparison(f);
+    if (!comparison || comparison.columnName !== "time") continue;
+    const ms = microsToMs(comparison.value);
     if (ms === null) continue;
-    switch (opOf(f)) {
+    switch (comparison.op) {
       case OP_GT:
       case OP_GE:
         range.min = range.min === undefined ? ms : Math.max(range.min, ms);

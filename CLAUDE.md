@@ -200,7 +200,7 @@ every scan a unique validator and the cache could never hit.
 
 `make cf-deploy` ships `src/bin/cf.ts`. The flechette Arrow backend is selected
 automatically by the `workerd` export condition — no arrow-js at the edge
-(~519 KiB gzip). Set the token key once with `make cf-secret`: a **stable**
+(~712 KiB gzip). Set the token key once with `make cf-secret`: a **stable**
 `VGI_SIGNING_KEY` is required, because a resumed scan whose continuation token
 was sealed by a different isolate would otherwise fail.
 
@@ -292,4 +292,5 @@ Which lane proves what:
 | `test-http` | **continuation tokens** — the cursor surviving Arrow serialization |
 | `test-cf-local` | the **flechette** Arrow backend and the edge Cache API, on real workerd |
 
-All three SQL lanes currently pass at 60 assertions each.
+All four SQL lanes (stdio, HTTP, local workerd, deployed) currently pass at 71
+assertions each.
