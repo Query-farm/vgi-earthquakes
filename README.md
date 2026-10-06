@@ -6,6 +6,9 @@ full historical catalog, as two ordinary SQL tables.
 A [VGI](https://query.farm) worker in TypeScript, deployable to Cloudflare
 Workers, a container, or as a local subprocess.
 
+Requires a VGI extension/client supporting protocol **2.1** (VGI 0.38.0 / RPC
+0.26.0). Clients using protocol 2.0 must be upgraded before connecting.
+
 Live at **https://vgi-earthquakes.rusty-bb6.workers.dev** — attach to it directly:
 
 ```sql

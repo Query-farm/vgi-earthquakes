@@ -14,14 +14,14 @@
   },
   "dependencies": {
     "@query-farm/apache-arrow": "^21.1.1",
-    "@query-farm/vgi-rpc": "^0.25.2",
-    "vgi": "npm:@query-farm/vgi@^0.33.0",
-    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.25.2"
+    "@query-farm/vgi-rpc": "^0.26.0",
+    "vgi": "npm:@query-farm/vgi@^0.38.0",
+    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.26.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",
     "typescript": "^7.0.2",
-    "wrangler": "^4.135.0"
+    "wrangler": "^4.147.0"
   },
   "trustedDependencies": [
     "vgi"
