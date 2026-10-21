@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: Query-farm/vgi-actions/.github/workflows/ts-ci.yml@main
+
+  e2e:
+    name: SQLLogic and Cloudflare bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v5
+      - name: Install worker dependencies
+        run: bun install --frozen-lockfile
+      - name: Run SQLLogic suite against the worker
+        run: ./run_tests.sh
+      - name: Check Cloudflare deployment bundle
+        run: bunx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cloudflare-bundle"

@@ -2,24 +2,27 @@
 # description: Catalog shape, discovery metadata and column documentation
 # group: [vgi_earthquakes]
 
-require vgi
+# DuckDB's sqllogictest skips any test whose error message contains "HTTP",
+# which would silently turn a broken HTTP transport into a green run. Clearing
+# the list makes those failures visible.
+set ignore_error_messages
+
+statement ok
+LOAD vgi;
 
 # Needed by the HTTP transport lane (the vgi extension refuses an http://
 # LOCATION without it). Harmless on the stdio lane.
-require httpfs
+statement ok
+LOAD httpfs;
 
 # Semantic tags are JSON documents inspected below.
-require json
+statement ok
+LOAD json;
 
 # Registers ${VGI_EARTHQUAKES_WORKER} for substitution below. Without it the
 # placeholder is left literal and only works by accident on the stdio lane,
 # where the extension hands the location to `sh`, which expands it itself.
 require-env VGI_EARTHQUAKES_WORKER
-
-# DuckDB's sqllogictest skips any test whose error message contains "HTTP",
-# which would silently turn a broken HTTP transport into a green run. Clearing
-# the list makes those failures visible.
-set ignore_error_messages
 
 statement ok
 ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION '${VGI_EARTHQUAKES_WORKER}');

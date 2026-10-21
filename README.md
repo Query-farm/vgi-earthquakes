@@ -6,8 +6,9 @@ full historical catalog, as two ordinary SQL tables.
 A [VGI](https://query.farm) worker in TypeScript, deployable to Cloudflare
 Workers, a container, or as a local subprocess.
 
-Requires a VGI extension/client supporting protocol **2.1** (VGI 0.38.0 / RPC
-0.26.0). Clients using protocol 2.0 must be upgraded before connecting.
+Requires a VGI extension/client supporting protocol **2.2** (VGI 0.45.0 / RPC
+0.29.1). Refresh the extension with `FORCE INSTALL vgi FROM community;` before
+connecting with an older client.
 
 Live at **https://vgi-earthquakes.rusty-bb6.workers.dev** — attach to it directly:
 
@@ -189,6 +190,12 @@ at all, and revalidate with a conditional request that gets a 0-row
 `not_modified` answer when nothing has changed.
 
 ## Testing
+
+`./run_tests.sh` runs the SQL suite with uv, matching Haybarn 1.5.6rc1 CLI and
+test-runner packages, and the current signed community VGI extension. Set
+`VGI_EARTHQUAKES_WORKER` to a URL to test an HTTP deployment. GitHub Actions
+gates changes on this suite, unit tests, typechecking, and a Cloudflare bundle
+dry run.
 
 ```bash
 make test-unit   # pure logic — fast, no network or DuckDB needed

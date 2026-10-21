@@ -251,25 +251,16 @@ injected via `VGI_EARTHQUAKES_WORKER`. They hit the **live USGS API**.
   multi-window paging, and the **Ridgecrest** sequence (~11,900 events in one
   7-day window) which forces page truncation and same-second boundary dedup.
 
-Each `.test` file opens with four lines that are all load-bearing:
+Each `.test` explicitly `LOAD`s vgi and httpfs (and json for catalog metadata),
+registers `require-env VGI_EARTHQUAKES_WORKER`, and clears `set ignore_error_messages`
+before executing SQL. Explicit loads work with both built-in and installed extensions;
+`require vgi` / `require httpfs` silently skip files in the portable Haybarn runner.
+Clearing ignored errors prevents HTTP failures from becoming successful skips.
 
-```
-require vgi
-require httpfs                      # the vgi extension refuses an http:// LOCATION without it
-require-env VGI_EARTHQUAKES_WORKER  # registers ${VGI_EARTHQUAKES_WORKER} for substitution
-set ignore_error_messages           # clears DuckDB's default skip list
-```
-
-- **`require-env` is what makes `${VAR}` expand.** Without it the placeholder is
-  passed through literally, and the stdio lane still works *by accident* —
-  the extension hands a non-http location to `sh`, which expands the variable
-  itself. The HTTP lane then fails, because `IsHttpTransport` tests the raw
-  string for an `http://` prefix and sees `${…}`.
-- **`set ignore_error_messages` is not optional.** DuckDB's default skip list
-  contains `"HTTP"`, so *any* error mentioning it silently converts the test to a
-  skip — and the runner reports "All tests were skipped" as a successful exit.
-  A broken HTTP transport reads as a green run. Clearing the list makes those
-  failures visible.
+`./run_tests.sh` supplies matching Haybarn 1.5.6rc1 CLI/unittest packages via uv,
+refreshes the signed community VGI extension for protocol 2.2, and installs httpfs/json.
+It runs stdio by default; set `VGI_EARTHQUAKES_WORKER` to test an HTTP endpoint.
+GitHub Actions runs this suite, unit tests, typecheck, and a Cloudflare deploy dry run.
 
 Runner caveats: the unittest binary has **no ICU**, so tests compare against
 TIMESTAMPTZ literals instead of doing timestamp arithmetic; **spatial is not
@@ -292,5 +283,4 @@ Which lane proves what:
 | `test-http` | **continuation tokens** — the cursor surviving Arrow serialization |
 | `test-cf-local` | the **flechette** Arrow backend and the edge Cache API, on real workerd |
 
-All four SQL lanes (stdio, HTTP, local workerd, deployed) currently pass at 71
-assertions each.
+The SQL suite has 78 assertions across three files, including explicit extension loads.
