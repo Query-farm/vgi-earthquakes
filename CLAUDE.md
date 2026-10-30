@@ -257,8 +257,9 @@ before executing SQL. Explicit loads work with both built-in and installed exten
 `require vgi` / `require httpfs` silently skip files in the portable Haybarn runner.
 Clearing ignored errors prevents HTTP failures from becoming successful skips.
 
-`./run_tests.sh` supplies matching Haybarn 1.5.6rc1 CLI/unittest packages via uv,
-refreshes the signed community VGI extension for protocol 2.2, and installs httpfs/json.
+`./run_tests.sh` supplies matching Haybarn 2.0.0rc10 CLI/unittest packages via uv,
+refreshes the signed community VGI extension for protocol 3.0 (vgi.v3), and installs
+httpfs/json. The 2.0 unittest isolates `$HOME`, so it runs with `--keep-home`.
 It runs stdio by default; set `VGI_EARTHQUAKES_WORKER` to test an HTTP endpoint.
 GitHub Actions runs this suite, unit tests, typecheck, and a Cloudflare deploy dry run.
 

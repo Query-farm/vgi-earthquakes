@@ -10,6 +10,7 @@
 
 import {
   type CatalogDescriptor,
+  constraintRecord,
   type FunctionRegistry,
   ReadOnlyCatalogInterface,
 } from "vgi/worker-cf";
@@ -32,6 +33,21 @@ export const DEFAULT_SCHEMA = "main";
 
 /** Bumped on a data-shape change; surfaced through attach metadata. */
 export const DATA_VERSION = "1.0.0";
+
+/** NOT NULL for EVENT_SCHEMA's non-nullable fields: every USGS event has an id and an origin time. */
+function eventNotNull(table: string): Uint8Array[] {
+  return ["event_id", "time"].map((column) =>
+    constraintRecord({
+      schemaPath: [DEFAULT_SCHEMA],
+      table,
+      id: `${table}.${column}.not_null`,
+      kind: "NOT_NULL",
+      columns: [[column]],
+      enforcement: "ENFORCED",
+      validation: "ALL_ROWS",
+    }),
+  );
+}
 
 const CATALOG_DOC_LLM =
   "Live earthquake data from the U.S. Geological Survey, as two SQL tables. `recent` is the rolling " +
@@ -187,11 +203,10 @@ export const earthquakesCatalog: CatalogDescriptor = {
       // which for `historical` is fatal rather than merely slow, since an
       // unfiltered scan walks the catalog from its start date.
       //
-      // The cost is that descriptor-level `columnComments`, `primaryKey` and
-      // `notNull` are not conveyed on this path. Comments survive anyway: they
-      // ride as Arrow field metadata on EVENT_SCHEMA, which DuckDB reads off the
-      // bind result. The constraints are genuinely lost, and that is the right
-      // trade — they were decorative here, whereas pushdown is the whole premise.
+      // Descriptor-level `columnComments` are not conveyed on this path; they
+      // ride as Arrow field metadata on EVENT_SCHEMA instead, which DuckDB reads
+      // off the bind result. Canonical `constraints` records are conveyed, and
+      // must agree with EVENT_SCHEMA's non-nullable fields (eventNotNull).
       // The scan functions must be advertised here, not merely registered.
       // DuckDB learns a function's capabilities from the schema's function list,
       // and it is that FunctionInfo — not the table descriptor — that tells it
@@ -208,6 +223,7 @@ export const earthquakesCatalog: CatalogDescriptor = {
         {
           name: "recent",
           function: recent,
+          constraints: eventNotNull("recent"),
           comment: "Earthquakes worldwide from the past 30 days, all magnitudes (live USGS feed).",
           inlinedCardinality: { estimate: 11_000n, max: 40_000n },
           tags: {
@@ -228,6 +244,7 @@ export const earthquakesCatalog: CatalogDescriptor = {
         {
           name: "historical",
           function: historical,
+          constraints: eventNotNull("historical"),
           comment:
             "Full USGS ComCat catalog, searched live via FDSN. Filter by time and/or magnitude.",
           tags: {

@@ -7,14 +7,15 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
-HAYBARN_VERSION="${HAYBARN_VERSION:-1.5.6rc1}"
+HAYBARN_VERSION="${HAYBARN_VERSION:-2.0.0rc10}"
 CLI=(uvx --prerelease=allow --from "haybarn-cli==$HAYBARN_VERSION" haybarn-cli)
-UNITTEST=(uvx --prerelease=allow --from "haybarn-unittest==$HAYBARN_VERSION" haybarn-unittest)
+# --keep-home: Haybarn 2.0 isolates $HOME per run, hiding the installed extensions.
+UNITTEST=(uvx --prerelease=allow --from "haybarn-unittest==$HAYBARN_VERSION" haybarn-unittest --keep-home)
 if [[ -n "${VGI_UNITTEST:-}" ]]; then
     UNITTEST=("$VGI_UNITTEST")
 fi
 
-# Refresh cached extensions as well: SDK 0.45 requires the protocol-2.2 client.
+# Refresh cached extensions as well: SDK 0.47 requires the protocol-3.0 (vgi.v3) client.
 echo "FORCE INSTALL vgi FROM community; INSTALL httpfs; INSTALL json;" | "${CLI[@]}"
 
 export VGI_EARTHQUAKES_WORKER="${VGI_EARTHQUAKES_WORKER:-bun run $REPO_ROOT/src/bin/worker.ts}"

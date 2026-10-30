@@ -6,9 +6,9 @@ full historical catalog, as two ordinary SQL tables.
 A [VGI](https://query.farm) worker in TypeScript, deployable to Cloudflare
 Workers, a container, or as a local subprocess.
 
-Requires a VGI extension/client supporting protocol **2.2** (VGI 0.45.0 / RPC
-0.29.1). Refresh the extension with `FORCE INSTALL vgi FROM community;` before
-connecting with an older client.
+Requires a VGI extension/client supporting protocol **3.0** (`vgi.v3`; VGI 0.47.1 /
+RPC 0.29.3), which ships with the Haybarn 2.0 VGI extension. Refresh the extension
+with `FORCE INSTALL vgi FROM community;`; Haybarn 1.5 clients cannot attach.
 
 Live at **https://vgi-earthquakes.rusty-bb6.workers.dev** — attach to it directly:
 
