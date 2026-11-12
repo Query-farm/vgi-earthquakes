@@ -15,7 +15,7 @@ if [[ -n "${VGI_UNITTEST:-}" ]]; then
     UNITTEST=("$VGI_UNITTEST")
 fi
 
-# Refresh cached extensions as well: SDK 0.49 requires the protocol-3.2 (vgi.v3) client.
+# Refresh cached extensions as well: SDK 0.50 requires the protocol-3.3 (vgi.v3) client.
 echo "FORCE INSTALL vgi FROM community; INSTALL httpfs; INSTALL json;" | "${CLI[@]}"
 
 export VGI_EARTHQUAKES_WORKER="${VGI_EARTHQUAKES_WORKER:-bun run $REPO_ROOT/src/bin/worker.ts}"

@@ -1,6 +1,6 @@
 {
   "name": "vgi-earthquakes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -15,7 +15,7 @@
   "dependencies": {
     "@query-farm/apache-arrow": "^21.1.1",
     "@query-farm/vgi-rpc": "^0.29.7",
-    "vgi": "npm:@query-farm/vgi@^0.49.0",
+    "vgi": "npm:@query-farm/vgi@^0.50.0",
     "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.29.7"
   },
   "devDependencies": {
