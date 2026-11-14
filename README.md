@@ -29,6 +29,8 @@ WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01'
 ORDER BY time;
 ```
 
+Explore the [executed USGS catalog notebook](notebooks/README.md) for magnitude selection, depth populations, and daily counts.
+
 ## Tables
 
 Both expose the **same 30 columns**, so a query written against one runs against
