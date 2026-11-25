@@ -7,7 +7,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
-HAYBARN_VERSION="${HAYBARN_VERSION:-2.0.0rc11}"
+HAYBARN_VERSION="${HAYBARN_VERSION:-2.0.1rc3}"
 CLI=(uvx --prerelease=allow --from "haybarn-cli==$HAYBARN_VERSION" haybarn-cli)
 # --keep-home: Haybarn 2.0 isolates $HOME per run, hiding the installed extensions.
 UNITTEST=(uvx --prerelease=allow --from "haybarn-unittest==$HAYBARN_VERSION" haybarn-unittest --keep-home)
