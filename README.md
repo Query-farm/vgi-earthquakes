@@ -28,12 +28,12 @@ populations, and daily counts.
 
 ### Attach the hosted demo — nothing to install
 
-This worker runs on Cloudflare Workers at **https://vgi-earthquakes.rusty-bb6.workers.dev**. Attach it from
+This worker runs on Cloudflare Workers at **https://earthquakes.vgi.query.farm**. Attach it from
 [Haybarn 2.0](https://pypi.org/project/haybarn-cli/) (`uvx haybarn-cli`):
 
 ```sql
 INSTALL vgi FROM community; LOAD vgi;
-ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'https://vgi-earthquakes.rusty-bb6.workers.dev');
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'https://earthquakes.vgi.query.farm');
 
 -- the strongest events of the last 30 days
 SELECT time, mag, place
@@ -54,7 +54,7 @@ Stock **DuckDB 2.0** loads the same extension from the Query.Farm repository:
 SET allow_extension_repositories = 'allowed';
 CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm WITH PREFIX 'https://duckdb-extensions.query.farm';
 INSTALL vgi FROM query_farm; LOAD vgi FROM query_farm;
-ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'https://vgi-earthquakes.rusty-bb6.workers.dev');
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'https://earthquakes.vgi.query.farm');
 ```
 
 ### Run it on your own machine

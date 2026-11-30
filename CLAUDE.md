@@ -31,8 +31,8 @@ make cf-deploy      # wrangler deploy
 make cf-secret      # set VGI_SIGNING_KEY (once, before the first deploy)
 ```
 
-Deployed at `https://vgi-earthquakes.rusty-bb6.workers.dev` (the Makefile's
-`WORKER_CF`). `make test-cf` runs the full suite against it.
+Deployed at `https://earthquakes.vgi.query.farm` (Workers Custom Domain; the Makefile's
+`WORKER_CF`; the original `https://vgi-earthquakes.rusty-bb6.workers.dev` still answers). `make test-cf` runs the full suite against it.
 
 ```sql
 ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'http://localhost:8000');

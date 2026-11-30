@@ -3,6 +3,10 @@ main = "src/bin/cf.ts"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Hosted demo: served at the custom domain; workers.dev stays on so the old URL keeps working.
+workers_dev = true
+routes = [{ pattern = "earthquakes.vgi.query.farm", custom_domain = true }]
+
 # VGI_SIGNING_KEY is a Wrangler secret (`make cf-secret`). It seals the
 # continuation tokens that carry a scan's cursor between requests; a stable
 # value is required because Workers isolates share no memory, so a resumed

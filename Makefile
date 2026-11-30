@@ -50,7 +50,7 @@ TEST_PATTERN ?= test/sql/*
 HTTP_PORT    ?= 8000
 WORKER_STDIO ?= bun run $(CURDIR)/src/bin/worker.ts
 WORKER_HTTP  ?= http://localhost:$(HTTP_PORT)
-WORKER_CF    ?= https://vgi-earthquakes.rusty-bb6.workers.dev
+WORKER_CF    ?= https://earthquakes.vgi.query.farm
 
 test: test-unit test-stdio
 
