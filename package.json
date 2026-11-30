@@ -14,9 +14,9 @@
   },
   "dependencies": {
     "@query-farm/apache-arrow": "^21.1.1",
-    "@query-farm/vgi-rpc": "^0.30.2",
-    "vgi": "npm:@query-farm/vgi@^0.52.2",
-    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.30.2"
+    "@query-farm/vgi-rpc": "^0.30.3",
+    "vgi": "npm:@query-farm/vgi@^0.52.4",
+    "vgi-rpc": "npm:@query-farm/vgi-rpc@^0.30.3"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
