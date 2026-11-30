@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # release.yml gates on this suite when the tagged commit has no green CI run.
+  workflow_call:
 
 permissions:
   contents: read

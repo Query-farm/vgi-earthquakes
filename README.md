@@ -1,20 +1,39 @@
-# vgi-earthquakes
+<p align="center">
+  <img src="https://query.farm/media-kit/products/vgi/vgi-logo.png" alt="Vector Gateway Interface (VGI)" width="320">
+</p>
+
+<p align="center"><em>A Query.Farm VGI worker for DuckDB.</em></p>
+
+# Query Live & Historical USGS Earthquakes with SQL in DuckDB
+
+> **vgi-earthquakes** · a [Query.Farm](https://query.farm) VGI worker · written in TypeScript · data from the USGS
+
+[![CI](https://github.com/Query-farm/vgi-earthquakes/actions/workflows/ci.yml/badge.svg)](https://github.com/Query-farm/vgi-earthquakes/actions/workflows/ci.yml)
+[![vgi worker: query.farm](https://query.farm/media-kit/shields/vgi-worker.svg)](https://query.farm)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
 
 Query USGS earthquake data directly from DuckDB — the live 30-day feed and the
-full historical catalog, as two ordinary SQL tables.
+full historical catalog (1900 onward), as two ordinary SQL tables with filter pushdown.
 
-A [VGI](https://query.farm) worker in TypeScript, deployable to Cloudflare
-Workers, a container, or as a local subprocess.
+A [VGI](https://query.farm) worker in TypeScript that runs on Cloudflare Workers, as a
+signed local executable, in a container, or as a Bun subprocess. Requires a VGI extension speaking
+protocol **3** (`vgi.v3`) — the Haybarn 2.0 / DuckDB 2.0 `vgi` extension; refresh an old copy with
+`FORCE INSTALL vgi FROM community;`.
 
-Requires a VGI extension/client supporting protocol **3.0** (`vgi.v3`; VGI 0.47.1 /
-RPC 0.29.3), which ships with the Haybarn 2.0 VGI extension. Refresh the extension
-with `FORCE INSTALL vgi FROM community;`; Haybarn 1.5 clients cannot attach.
+Explore the [executed USGS catalog notebook](notebooks/README.md) for magnitude selection, depth
+populations, and daily counts.
 
-Live at **https://vgi-earthquakes.rusty-bb6.workers.dev** — attach to it directly:
+
+## Quick start
+
+### Attach the hosted demo — nothing to install
+
+This worker runs on Cloudflare Workers at **https://vgi-earthquakes.rusty-bb6.workers.dev**. Attach it from
+[Haybarn 2.0](https://pypi.org/project/haybarn-cli/) (`uvx haybarn-cli`):
 
 ```sql
-ATTACH 'earthquakes' AS eq
-  (TYPE vgi, LOCATION 'https://vgi-earthquakes.rusty-bb6.workers.dev');
+INSTALL vgi FROM community; LOAD vgi;
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'https://vgi-earthquakes.rusty-bb6.workers.dev');
 
 -- the strongest events of the last 30 days
 SELECT time, mag, place
@@ -29,7 +48,43 @@ WHERE mag >= 7 AND time >= TIMESTAMPTZ '2020-01-01'
 ORDER BY time;
 ```
 
-Explore the [executed USGS catalog notebook](notebooks/README.md) for magnitude selection, depth populations, and daily counts.
+Stock **DuckDB 2.0** loads the same extension from the Query.Farm repository:
+
+```sql
+SET allow_extension_repositories = 'allowed';
+CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm WITH PREFIX 'https://duckdb-extensions.query.farm';
+INSTALL vgi FROM query_farm; LOAD vgi FROM query_farm;
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'https://vgi-earthquakes.rusty-bb6.workers.dev');
+```
+
+### Run it on your own machine
+
+The release ships a signed single-file executable per platform; the `vgi` extension downloads,
+verifies and launches it for you:
+
+```sql
+ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'github-auto://Query-farm/vgi-earthquakes@v0.1.0');
+```
+
+Prebuilt binaries cover macOS (Apple silicon), Linux (x86-64 and arm64) and Windows (x86-64).
+`github-auto://` takes a release tag; change `@v0.1.0` to move to a newer release.
+
+### Other ways to run it
+
+- **Manual download.** Download the archive for your platform from the
+  [releases page](https://github.com/Query-farm/vgi-earthquakes/releases), verify it against its `.sha256`
+  file (a cosign `.cosign.bundle` and a build-provenance attestation are published alongside —
+  `gh attestation verify <archive> -R Query-farm/vgi-earthquakes`), unpack it, and set `LOCATION` to the
+  extracted worker executable.
+- **From source** with [Bun](https://bun.sh) 1.3+:
+  ```bash
+  git clone https://github.com/Query-farm/vgi-earthquakes.git && cd vgi-earthquakes
+  bun install --frozen-lockfile
+  ```
+  ```sql
+  ATTACH 'earthquakes' AS eq (TYPE vgi, LOCATION 'bun run /abs/path/to/vgi-earthquakes/src/bin/worker.ts');
+  ```
+- **Your own Cloudflare account:** `bunx wrangler deploy` (see below).
 
 ## Tables
 
@@ -193,7 +248,7 @@ at all, and revalidate with a conditional request that gets a 0-row
 
 ## Testing
 
-`./run_tests.sh` runs the SQL suite with uv, matching Haybarn 1.5.6rc1 CLI and
+`./run_tests.sh` runs the SQL suite with uv, matching Haybarn 2.0.1rc3 CLI and
 test-runner packages, and the current signed community VGI extension. Set
 `VGI_EARTHQUAKES_WORKER` to a URL to test an HTTP deployment. GitHub Actions
 gates changes on this suite, unit tests, typechecking, and a Cloudflare bundle
@@ -206,11 +261,14 @@ make test-http   # ... against a local HTTP server
 make test-cf     # ... against the deployment
 ```
 
-The SQL suite hits the live USGS API and needs network access; `TEST_RUNNER`
-must point at a DuckDB `unittest` build with the `vgi` extension linked in.
+The SQL suite hits the live USGS API and needs network access. The `make test*` targets
+use `TEST_RUNNER` (a DuckDB `unittest` build with the `vgi` extension linked in);
+`./run_tests.sh` needs only uv.
 
-## Data
+## Authorship & License
 
-Earthquake data courtesy of the [U.S. Geological
-Survey](https://earthquake.usgs.gov) (public domain). This worker is MIT
-licensed.
+Written by [Query.Farm](https://query.farm). Released under the [MIT License](LICENSE).
+
+Earthquake data courtesy of the [U.S. Geological Survey](https://earthquake.usgs.gov) (public domain).
+
+Copyright 2026 Query Farm LLC - https://query.farm
